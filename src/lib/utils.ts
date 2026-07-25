@@ -25,8 +25,9 @@ export function getPlatformColor(iconName: string): string {
     email: '#EA4335',
     portfolio: '#389efd',
     default: '#389efd',
+    none: 'transparent',
   };
-  const key = iconName.toLowerCase();
+  const key = iconName?.toLowerCase() ?? '';
   return colorMap[key] || colorMap.default;
 }
 

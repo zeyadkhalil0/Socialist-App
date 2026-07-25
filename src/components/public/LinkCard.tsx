@@ -13,6 +13,7 @@ interface LinkCardProps {
 
 export function LinkCard({ platform, onVisit, index }: LinkCardProps) {
   const color = getPlatformColor(platform.icon);
+  const hasIcon = platform.icon_url || (platform.icon && platform.icon !== 'none');
 
   return (
     <motion.div
@@ -38,14 +39,16 @@ export function LinkCard({ platform, onVisit, index }: LinkCardProps) {
         style={{ backgroundColor: color }}
       />
 
-      {/* Icon */}
-      <motion.div
-        className="flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center shadow-md"
-        style={{ backgroundColor: `${color}15`, border: `1px solid ${color}30` }}
-        whileHover={{ rotate: [0, -5, 5, 0], transition: { duration: 0.4 } }}
-      >
-        <PlatformIcon name={platform.icon} color={color} size={24} />
-      </motion.div>
+      {/* Icon — only render the wrapper when there's an icon to show */}
+      {hasIcon && (
+        <motion.div
+          className="flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center shadow-md"
+          style={{ backgroundColor: `${color}15`, border: `1px solid ${color}30` }}
+          whileHover={{ rotate: [0, -5, 5, 0], transition: { duration: 0.4 } }}
+        >
+          <PlatformIcon name={platform.icon} color={color} size={24} iconUrl={platform.icon_url} />
+        </motion.div>
+      )}
 
       {/* Text */}
       <div className="flex-1 min-w-0">

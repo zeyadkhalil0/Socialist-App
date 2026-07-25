@@ -36,5 +36,23 @@ export function useCategories() {
     return { error };
   };
 
-  return { categories, loading, fetchCategories, addCategory, updateCategory, deleteCategory };
+  const toggleCategoryVisibility = async (id: string, visible: boolean) => {
+    // Optimistic update
+    setCategories(prev => prev.map(c => c.id === id ? { ...c, is_visible: visible } : c));
+    const { data, error } = await supabase
+      .from('categories')
+      .update({ is_visible: visible })
+      .eq('id', id)
+      .select()
+      .single();
+    // Roll back optimistic update on error
+    if (error) {
+      setCategories(prev => prev.map(c => c.id === id ? { ...c, is_visible: !visible } : c));
+    } else if (data) {
+      setCategories(prev => prev.map(c => c.id === id ? data : c));
+    }
+    return { data, error };
+  };
+
+  return { categories, loading, fetchCategories, addCategory, updateCategory, deleteCategory, toggleCategoryVisibility };
 }

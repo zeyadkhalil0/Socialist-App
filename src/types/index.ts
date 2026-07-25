@@ -3,6 +3,7 @@ export interface Platform {
   name: string;
   url: string;
   icon: string;
+  icon_url?: string | null;
   description: string;
   category_id: string | null;
   display_order: number;
@@ -19,6 +20,7 @@ export interface Category {
   color: string;
   icon: string;
   display_order: number;
+  is_visible: boolean;
 }
 
 export interface Profile {
@@ -43,6 +45,7 @@ export interface PlatformFormData {
   name: string;
   url: string;
   icon: string;
+  icon_url?: string | null;
   description: string;
   category_id: string;
   display_order: number;
@@ -55,4 +58,5 @@ export interface CategoryFormData {
   color: string;
   icon: string;
   display_order: number;
+  is_visible: boolean;
 }

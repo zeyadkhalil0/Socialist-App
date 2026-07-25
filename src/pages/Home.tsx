@@ -20,6 +20,7 @@ export function Home() {
   const loading = linksLoading || catsLoading || profileLoading;
 
   const visiblePlatforms = platforms.filter(p => p.is_visible);
+  const visibleCategories = categories.filter(c => c.is_visible !== false);
 
   const filtered = visiblePlatforms.filter(p => {
     const matchSearch = !search || p.name.toLowerCase().includes(search.toLowerCase()) || p.description?.toLowerCase().includes(search.toLowerCase());
@@ -61,9 +62,9 @@ export function Home() {
           </>
         ) : (
           <>
-            <HeroSection profile={profile} platforms={visiblePlatforms} categories={categories} />
+            <HeroSection profile={profile} platforms={visiblePlatforms} categories={visibleCategories} />
             <SearchBar value={search} onChange={setSearch} />
-            <CategoryFilter categories={categories} selected={selectedCategory} onSelect={setSelectedCategory} />
+            <CategoryFilter categories={visibleCategories} selected={selectedCategory} onSelect={setSelectedCategory} />
 
             <div className="space-y-3">
               <AnimatePresence mode="popLayout">

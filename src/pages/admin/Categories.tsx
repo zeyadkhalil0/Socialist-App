@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Eye, EyeOff } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -29,7 +29,7 @@ type FormData = {
 };
 
 export function Categories() {
-  const { categories, addCategory, updateCategory, deleteCategory } = useCategories();
+  const { categories, addCategory, updateCategory, deleteCategory, toggleCategoryVisibility } = useCategories();
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Category | null>(null);
   const [showPicker, setShowPicker] = useState(false);
@@ -64,16 +64,28 @@ export function Categories() {
       if (error) toast.error('Failed to update');
       else { toast.success('Category updated!'); setModalOpen(false); }
     } else {
-      const { error } = await addCategory(data);
+      const { error } = await addCategory({ ...data, is_visible: true });
       if (error) toast.error('Failed to add');
       else { toast.success('Category added!'); setModalOpen(false); }
     }
   };
 
   const handleDelete = async (id: string) => {
-    const { error } = await deleteCategory(id);
-    if (error) toast.error('Failed to delete');
-    else toast.success('Deleted!');
+    if (confirm('Are you sure you want to delete this category?') === true) {
+      const { error } = await deleteCategory(id);
+      if (error) toast.error('Failed to delete');
+      else toast.success('Deleted!');
+    }
+  };
+
+  const handleToggleVisibility = async (cat: Category) => {
+    const next = !cat.is_visible;
+    const { error } = await toggleCategoryVisibility(cat.id, next);
+    if (error) {
+      toast.error(`DB error: ${error.message}`);
+    } else {
+      toast.success(next ? 'Category is now visible' : 'Category hidden from public');
+    }
   };
 
   return (
@@ -92,9 +104,11 @@ export function Categories() {
         {categories.map((cat, i) => (
           <motion.div
             key={cat.id}
-            className="bg-white/60 dark:bg-white/5 backdrop-blur-sm rounded-2xl border border-black/10 dark:border-white/10 p-5 group"
+            className={`bg-white/60 dark:bg-white/5 backdrop-blur-sm rounded-2xl border border-black/10 dark:border-white/10 p-5 group transition-opacity ${
+              !cat.is_visible ? 'opacity-50' : ''
+            }`}
             initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
+            animate={{ opacity: cat.is_visible ? 1 : 0.5, y: 0 }}
             transition={{ delay: i * 0.07 }}
             whileHover={{ y: -2 }}
           >
@@ -107,7 +121,14 @@ export function Categories() {
                   {cat.icon}
                 </div>
                 <div>
-                  <p className="font-semibold text-[var(--color-text)]">{cat.name}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="font-semibold text-[var(--color-text)]">{cat.name}</p>
+                    {!cat.is_visible && (
+                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-black/10 dark:bg-white/10 text-[var(--color-text)] opacity-60">
+                        Hidden
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1.5 mt-1">
                     <div className="w-3 h-3 rounded-full" style={{ backgroundColor: cat.color }} />
                     <span className="text-xs text-[var(--color-text)] opacity-40">{cat.color}</span>
@@ -115,9 +136,22 @@ export function Categories() {
                 </div>
               </div>
               <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                {/* Visibility toggle */}
+                <button
+                  onClick={() => handleToggleVisibility(cat)}
+                  className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                  title={cat.is_visible ? 'Hide from public' : 'Show on public'}
+                >
+                  {cat.is_visible
+                    ? <Eye className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                    : <EyeOff className="w-3.5 h-3.5 opacity-40" />
+                  }
+                </button>
+                {/* Edit */}
                 <button onClick={() => openEdit(cat)} className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10">
                   <Pencil className="w-3.5 h-3.5 opacity-60" />
                 </button>
+                {/* Delete */}
                 <button onClick={() => handleDelete(cat.id)} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20">
                   <Trash2 className="w-3.5 h-3.5 text-[var(--color-accent)]" />
                 </button>

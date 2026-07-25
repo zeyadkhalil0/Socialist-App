@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Pencil, Trash2, Eye, EyeOff, GripVertical, Search } from 'lucide-react';
+import { Plus, Pencil, Trash2, Eye, EyeOff, GripVertical, Search, ImageOff } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -11,16 +11,23 @@ import { Button } from '../../components/ui/Button';
 import { Input, Textarea, Select } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
 import { PlatformIcon } from '../../components/public/PlatformIcon';
+import { IconUploader } from '../../components/ui/IconUploader';
 import { getPlatformColor } from '../../lib/utils';
 import type { Platform } from '../../types';
 import toast from 'react-hot-toast';
 
-const ICON_OPTIONS = ['github','linkedin','instagram','facebook','youtube','tiktok','twitter','discord','whatsapp','email','portfolio','behance','dribbble'];
+// Predefined icon names (excludes "Nothing" — replaced by "none" handled separately)
+const ICON_OPTIONS = [
+  'github', 'linkedin', 'instagram', 'facebook', 'youtube',
+  'tiktok', 'twitter', 'discord', 'whatsapp', 'email', 'portfolio', 'behance', 'dribbble',
+];
+
+type IconMode = 'predefined' | 'none' | 'custom';
 
 const schema = z.object({
   name: z.string().min(1, 'Name is required'),
   url: z.string().min(1, 'URL is required'),
-  icon: z.string().min(1, 'Icon is required'),
+  icon: z.string(),
   description: z.string(),
   category_id: z.string(),
   button_text: z.string(),
@@ -47,6 +54,10 @@ export function Platforms() {
   const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
 
+  // Icon mode state for the modal
+  const [iconMode, setIconMode] = useState<IconMode>('predefined');
+  const [uploadedIconUrl, setUploadedIconUrl] = useState<string | null>(null);
+
   const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<FormData>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(schema) as any,
@@ -57,6 +68,8 @@ export function Platforms() {
 
   const openAdd = () => {
     reset({ icon: 'github', button_text: 'Visit', is_visible: true, display_order: platforms.length, name: '', url: '', description: '', category_id: '' });
+    setIconMode('predefined');
+    setUploadedIconUrl(null);
     setEditTarget(null);
     setModalOpen(true);
   };
@@ -68,17 +81,51 @@ export function Platforms() {
       category_id: p.category_id || '', button_text: p.button_text,
       display_order: p.display_order, is_visible: p.is_visible,
     });
+
+    // Determine icon mode from saved data
+    if (p.icon_url) {
+      setIconMode('custom');
+      setUploadedIconUrl(p.icon_url);
+    } else if (!p.icon || p.icon === 'none') {
+      setIconMode('none');
+      setUploadedIconUrl(null);
+    } else {
+      setIconMode('predefined');
+      setUploadedIconUrl(null);
+    }
+
     setModalOpen(true);
   };
 
   const onSubmit = async (data: FormData) => {
+    // Determine final icon values based on mode
+    let finalIcon = data.icon;
+    let finalIconUrl: string | null = null;
+
+    if (iconMode === 'none') {
+      finalIcon = 'none';
+      finalIconUrl = null;
+    } else if (iconMode === 'custom') {
+      finalIconUrl = uploadedIconUrl;
+      finalIcon = data.icon || 'none';
+    }
+    // 'predefined' mode: use data.icon, no icon_url
+
+    // Only include icon_url in the DB payload when it is actually set.
+    // This prevents "column does not exist" errors on databases that haven't
+    // run migration 002 yet (icon_url column is optional / additive).
+    const payload: Record<string, unknown> = { ...data, icon: finalIcon };
+    if (finalIconUrl !== null) {
+      payload.icon_url = finalIconUrl;
+    }
+
     if (editTarget) {
-      const { error } = await updatePlatform(editTarget.id, data);
-      if (error) toast.error('Failed to update platform');
+      const { error } = await updatePlatform(editTarget.id, payload as Partial<Platform>);
+      if (error) toast.error(`Failed to update: ${error.message}`);
       else { toast.success('Platform updated!'); setModalOpen(false); }
     } else {
-      const { error } = await addPlatform({ ...data, click_count: 0 } as Platform);
-      if (error) toast.error('Failed to add platform');
+      const { error } = await addPlatform({ ...payload, click_count: 0 } as Platform);
+      if (error) toast.error(`Failed to add: ${error.message}`);
       else { toast.success('Platform added!'); setModalOpen(false); }
     }
   };
@@ -91,6 +138,7 @@ export function Platforms() {
     setDeleting(null);
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleDragEnd = (result: any) => {
     if (!result.destination) return;
     const reordered = Array.from(filtered);
@@ -99,8 +147,19 @@ export function Platforms() {
     reorderPlatforms(reordered);
   };
 
+  const handleToggleVisibility = async (p: Platform) => {
+    const { error } = await toggleVisibility(p.id, !p.is_visible);
+    if (error) toast.error('Failed to update visibility');
+    else toast.success(p.is_visible ? 'Platform hidden' : 'Platform visible');
+  };
+
   const filtered = platforms.filter(p =>
     !search || p.name.toLowerCase().includes(search.toLowerCase())
+  );
+
+  // Helper: which icon to show in the admin list row
+  const getRowIcon = (p: Platform) => (
+    <PlatformIcon name={p.icon} color={getPlatformColor(p.icon)} size={20} iconUrl={p.icon_url} />
   );
 
   return (
@@ -135,6 +194,7 @@ export function Platforms() {
                 {filtered.map((p, i) => {
                   const color = getPlatformColor(p.icon);
                   const cat = categories.find(c => c.id === p.category_id);
+                  const hasIcon = p.icon_url || (p.icon && p.icon !== 'none');
                   return (
                     <Draggable key={p.id} draggableId={p.id} index={i}>
                       {(drag, snapshot) => (
@@ -155,8 +215,13 @@ export function Platforms() {
                           </div>
 
                           {/* Icon */}
-                          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: `${color}15` }}>
-                            <PlatformIcon name={p.icon} color={color} size={20} />
+                          <div
+                            className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                            style={{ backgroundColor: hasIcon ? `${color}15` : 'transparent' }}
+                          >
+                            {hasIcon ? getRowIcon(p) : (
+                              <ImageOff className="w-4 h-4 opacity-20" />
+                            )}
                           </div>
 
                           {/* Info */}
@@ -166,6 +231,11 @@ export function Platforms() {
                               {cat && (
                                 <span className="text-xs px-1.5 py-0.5 rounded-full" style={{ backgroundColor: `${cat.color}20`, color: cat.color }}>
                                   {cat.name}
+                                </span>
+                              )}
+                              {p.icon_url && (
+                                <span className="text-xs px-1.5 py-0.5 rounded-full bg-[var(--color-primary)]/10 text-[var(--color-primary)]">
+                                  Custom icon
                                 </span>
                               )}
                             </div>
@@ -180,7 +250,7 @@ export function Platforms() {
                           {/* Actions */}
                           <div className="flex items-center gap-1.5 flex-shrink-0">
                             <button
-                              onClick={() => toggleVisibility(p.id, !p.is_visible)}
+                              onClick={() => handleToggleVisibility(p)}
                               className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
                               title={p.is_visible ? 'Hide' : 'Show'}
                             >
@@ -227,27 +297,68 @@ export function Platforms() {
           <Textarea label="Description" placeholder="Check out my open source work" {...register('description')} />
           <Input label="Button Text" placeholder="Visit" {...register('button_text')} />
 
-          {/* Icon selector */}
+          {/* ── Icon Selector ── */}
           <div>
             <label className="text-sm font-medium text-[var(--color-text)] opacity-70 mb-2 block">Icon</label>
-            <div className="grid grid-cols-7 gap-2">
-              {ICON_OPTIONS.map(icon => {
-                const color = getPlatformColor(icon);
-                return (
-                  <button
-                    key={icon}
-                    type="button"
-                    onClick={() => setValue('icon', icon)}
-                    className={`p-2 rounded-xl flex items-center justify-center transition-all border ${
-                      selectedIcon === icon ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/10 scale-110' : 'border-black/10 dark:border-white/10 hover:border-[var(--color-primary)]/50'
-                    }`}
-                    title={icon}
-                  >
-                    <PlatformIcon name={icon} color={selectedIcon === icon ? color : '#999'} size={18} />
-                  </button>
-                );
-              })}
+
+            {/* Mode tabs */}
+            <div className="flex gap-1 p-1 rounded-xl bg-black/5 dark:bg-white/5 mb-3">
+              {([ ['predefined', 'Predefined'], ['none', 'No Icon'], ['custom', 'Upload'] ] as [IconMode, string][]).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setIconMode(mode)}
+                  className={`flex-1 text-xs py-1.5 rounded-lg font-medium transition-all ${
+                    iconMode === mode
+                      ? 'bg-white dark:bg-white/10 shadow-sm text-[var(--color-text)]'
+                      : 'text-[var(--color-text)] opacity-50 hover:opacity-80'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+
+            {/* Predefined icons grid */}
+            {iconMode === 'predefined' && (
+              <div className="grid grid-cols-7 gap-2">
+                {ICON_OPTIONS.map(icon => {
+                  const color = getPlatformColor(icon);
+                  return (
+                    <button
+                      key={icon}
+                      type="button"
+                      onClick={() => setValue('icon', icon)}
+                      className={`p-2 rounded-xl flex items-center justify-center transition-all border ${
+                        selectedIcon === icon
+                          ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/10 scale-110'
+                          : 'border-black/10 dark:border-white/10 hover:border-[var(--color-primary)]/50'
+                      }`}
+                      title={icon}
+                    >
+                      <PlatformIcon name={icon} color={selectedIcon === icon ? color : '#999'} size={18} />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* No icon */}
+            {iconMode === 'none' && (
+              <div className="flex items-center gap-3 p-3 rounded-xl border border-dashed border-black/10 dark:border-white/10 text-[var(--color-text)] opacity-50">
+                <ImageOff className="w-5 h-5" />
+                <span className="text-sm">No icon will be shown for this platform.</span>
+              </div>
+            )}
+
+            {/* Custom upload */}
+            {iconMode === 'custom' && (
+              <IconUploader
+                currentUrl={uploadedIconUrl}
+                onUpload={(url) => setUploadedIconUrl(url)}
+                onClear={() => setUploadedIconUrl(null)}
+              />
+            )}
           </div>
 
           <Select
